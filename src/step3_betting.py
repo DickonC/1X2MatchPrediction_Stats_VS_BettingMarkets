@@ -1,7 +1,7 @@
 """
 Step 3 extra - Betting simulation on the test seasons (2024/25 + 2025/26).
 
-Reads every results/preds_<model>_<feature_set>.csv (Dickon's LR/RF and, once they exist, Faris's KNN files),
+Reads every results/preds_<model>_<feature_set>.csv,
 joins the pre-match odds and simulates flat £1 stakes. Probabilities are NOT re-estimated: nothing is retrained.
 
 Strategies (at most one bet per match):

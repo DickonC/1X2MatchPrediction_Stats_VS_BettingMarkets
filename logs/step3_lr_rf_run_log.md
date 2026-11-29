@@ -1,4 +1,4 @@
-# Step 3 - Logistic regression + Random forest (Dickon)
+# Step 3 - Logistic regression + Random forest
 
 Rows: train 6840, val 380, test 760
 Classes order: ['H', 'D', 'A']. Selection metric: val log loss. Test evaluated once, no refit.
@@ -158,11 +158,11 @@ model feature_set champion_2024_25 champion_2025_26
 
 ## Test summary
 ```
-model feature_set  owner  accuracy  macro_f1  log_loss  brier  roc_auc champion_2024_25 champion_2025_26
-   LR  non_market Dickon    0.5092    0.3803    1.0176 0.6106   0.6255        Liverpool          Arsenal
-   LR      market Dickon    0.5171    0.3865    1.0000 0.5983   0.6460        Liverpool          Arsenal
-   LR    combined Dickon    0.5092    0.3808    1.0045 0.6010   0.6416        Liverpool          Arsenal
-   RF  non_market Dickon    0.5026    0.3740    1.0197 0.6122   0.6232         Man City          Arsenal
-   RF      market Dickon    0.5039    0.3761    1.0065 0.6034   0.6461        Liverpool         Man City
-   RF    combined Dickon    0.5079    0.3811    1.0038 0.6020   0.6470        Liverpool          Arsenal
+model feature_set  accuracy  macro_f1  log_loss  brier  roc_auc champion_2024_25 champion_2025_26
+   LR  non_market    0.5092    0.3803    1.0176 0.6106   0.6255        Liverpool          Arsenal
+   LR      market    0.5171    0.3865    1.0000 0.5983   0.6460        Liverpool          Arsenal
+   LR    combined    0.5092    0.3808    1.0045 0.6010   0.6416        Liverpool          Arsenal
+   RF  non_market    0.5026    0.3740    1.0197 0.6122   0.6232         Man City          Arsenal
+   RF      market    0.5039    0.3761    1.0065 0.6034   0.6461        Liverpool         Man City
+   RF    combined    0.5079    0.3811    1.0038 0.6020   0.6470        Liverpool          Arsenal
 ```

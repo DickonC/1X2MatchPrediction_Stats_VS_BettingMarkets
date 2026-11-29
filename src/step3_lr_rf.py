@@ -1,45 +1,22 @@
-"""
-Step 3 (Dickon) - Logistic regression + Random forest on the 3 feature sets (6 models).
+"""Tune logistic regression and random forest on the Step 3 feature sets."""
 
-Protocol (steps/step3_modelling.md, same for everyone):
-  1. fit every hyperparameter candidate on TRAIN (2005/06-2022/23)
-  2. pick the candidate with the lowest log loss on VAL (2023/24)
-  3. evaluate that same model ONCE on TEST (2024/25 + 2025/26) - no refit on train+val
-
-Inputs   data_processed/epl_step2.csv
-Outputs  results/test_metrics.csv                 one row per model x feature set (shared with Faris:
-                                                  only rows with owner == "Dickon" are replaced)
-         results/preds_<model>_<feature_set>.csv  per-match test probabilities (match_id, Season, teams, FTResult, pH, pD, pA)
-         results/league_tables_lr_rf.csv          actual vs expected points + rank per team per test season, per model
-                                                  (champion_<season> columns in test_metrics.csv = top of each table)
-         logs/step3_lr_rf_tuning.csv              every candidate's val scores
-         logs/step3_lr_rf_run_log.md              chosen settings, val + test metrics, confusion matrices
-
-Usage:  python src/step3_lr_rf.py        (~3 min, mostly the RF grid)
-        On Dickon's PC: C:\\ProgramData\\anaconda3\\python.exe src\\step3_lr_rf.py
-"""
 import json
-import sys
 import time
 from itertools import product
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, log_loss, roc_auc_score  # log_loss: sanity check only
+from sklearn.metrics import confusion_matrix
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-from feature_sets import CLASSES, FEATURE_SETS, TARGET  # noqa: E402
+from feature_sets import CLASSES, FEATURE_SETS, TARGET
+from step3_common import ROOT, champions, load_splits, metrics, proba_hda, season_label, season_points, write_metrics
 
-OWNER = "Dickon"
 SEED = 42
 
-# ----------------------------------------------------------------------------- hyperparameter grids
 LR_GRID = [{"C": c} for c in (0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1, 3, 10, 100)]
 
 RF_GRID = [
@@ -73,42 +50,8 @@ def n_features_per_split(max_features, n):
     return max(1, int(max_features * n))
 
 
-# ----------------------------------------------------------------------------- metrics (definitions in step3_modelling.md)
-def proba_hda(model, X):
-    """predict_proba with columns reordered to CLASSES = [H, D, A] (sklearn sorts them A, D, H)."""
-    P = model.predict_proba(X)
-    order = [list(model.classes_).index(c) for c in CLASSES]
-    return P[:, order]
-
-
-def metrics(y, P):
-    y = np.asarray(y)
-    pred = np.array(CLASSES)[P.argmax(axis=1)]
-    onehot = (y[:, None] == np.array(CLASSES)[None, :]).astype(float)
-    # NB: sklearn's log_loss / roc_auc_score assume probability columns in SORTED label order (A, D, H),
-    # so with our H, D, A columns we compute them explicitly instead.
-    p_true = np.clip(P[onehot == 1], np.finfo(float).eps, 1)  # same clipping as sklearn (a 0% prob for the actual result)
-    srt = np.argsort(CLASSES)  # cross-check against sklearn with columns in its expected (sorted) order
-    assert np.isclose(-np.mean(np.log(p_true)), log_loss(y, P[:, srt], labels=sorted(CLASSES)))
-    assert np.isclose(np.mean([roc_auc_score(onehot[:, k], P[:, k]) for k in range(len(CLASSES))]),
-                      roc_auc_score(y, P[:, srt], multi_class="ovr", average="macro", labels=sorted(CLASSES)))
-    return {
-        "accuracy": accuracy_score(y, pred),
-        "macro_f1": f1_score(y, pred, labels=CLASSES, average="macro"),
-        "log_loss": float(-np.mean(np.log(p_true))),                     # natural log
-        "brier": float(np.mean(np.sum((P - onehot) ** 2, axis=1))),     # sum over classes, range 0-2
-        "roc_auc": float(np.mean([roc_auc_score(onehot[:, k], P[:, k])  # one-vs-rest, macro
-                                  for k in range(len(CLASSES))])),
-    }
-
-
-# ----------------------------------------------------------------------------- data
-df = pd.read_csv(ROOT / "data_processed" / "epl_step2.csv")
-splits = {s: df[df["Split"] == s].reset_index(drop=True) for s in ("train", "val", "test")}
 all_features = sorted({f for fs in FEATURE_SETS.values() for f in fs})
-for s, d in splits.items():
-    missing = d[all_features].isna().sum()
-    assert missing.sum() == 0, f"missing values in {s}: {missing[missing > 0].to_dict()}"
+splits = dict(zip(("train", "val", "test"), load_splits(all_features)))
 
 (ROOT / "results").mkdir(exist_ok=True)
 (ROOT / "logs").mkdir(exist_ok=True)
@@ -121,27 +64,13 @@ def log(s=""):
     log_lines.append(s)
 
 
-log("# Step 3 - Logistic regression + Random forest (Dickon)\n")
+log("# Logistic regression and random forest\n")
 log("Rows: " + ", ".join(f"{s} {len(d)}" for s, d in splits.items()))
 log(f"Classes order: {CLASSES}. Selection metric: val log loss. Test evaluated once, no refit.\n")
-
-# ----------------------------------------------------------------------------- predicted league tables
-def season_points(matches, P):
-    """Points per (Season, Team). With P = [pH, pD, pA] these are EXPECTED points (3*P(win) + 1*P(draw));
-    with P = one-hot actual results they are the real league points."""
-    home = pd.DataFrame({"Season": matches["Season"], "Team": matches["HomeTeam"], "pts": 3 * P[:, 0] + P[:, 1]})
-    away = pd.DataFrame({"Season": matches["Season"], "Team": matches["AwayTeam"], "pts": 3 * P[:, 2] + P[:, 1]})
-    return pd.concat([home, away]).groupby(["Season", "Team"])["pts"].sum()
-
-
-def season_label(start_year):
-    return f"{start_year}_{(start_year + 1) % 100:02d}"  # 2024 -> "2024_25"
-
 
 test_onehot = (splits["test"][TARGET].values[:, None] == np.array(CLASSES)[None, :]).astype(float)
 league_tables = {"actual_pts": season_points(splits["test"], test_onehot)}
 
-# ----------------------------------------------------------------------------- tune on val, evaluate on test
 tuning_rows, result_rows = [], []
 for model_name, (fs_name, feats) in product(GRIDS, FEATURE_SETS.items()):
     tag = f"{model_name}-{fs_name}"
@@ -175,10 +104,8 @@ for model_name, (fs_name, feats) in product(GRIDS, FEATURE_SETS.items()):
 
     xpts = season_points(splits["test"], P_test)
     league_tables[f"xPts_{model_name}_{fs_name}"] = xpts
-    champions = {f"champion_{season_label(s)}": g.idxmax()[1] for s, g in xpts.groupby(level="Season")}
-
-    result_rows.append({"model": model_name, "feature_set": fs_name, "owner": OWNER,
-                        **{k: round(v, 4) for k, v in test.items()}, **champions, "best_params": json.dumps(params)})
+    result_rows.append({"model": model_name, "feature_set": fs_name,
+                        **{k: round(v, 4) for k, v in test.items()}, "best_params": json.dumps(params), **champions(xpts)})
     pd.DataFrame({"match_id": splits["test"]["match_id"], "Season": splits["test"]["Season"],
                   "HomeTeam": splits["test"]["HomeTeam"], "AwayTeam": splits["test"]["AwayTeam"],
                   "FTResult": yte, "pH": P_test[:, 0], "pD": P_test[:, 1], "pA": P_test[:, 2]}
@@ -200,15 +127,9 @@ for model_name, (fs_name, feats) in product(GRIDS, FEATURE_SETS.items()):
         log("RF impurity importances:\n```\n" + imp.to_string() + "\n```")
     log()
 
-# ----------------------------------------------------------------------------- save
 pd.DataFrame(tuning_rows).to_csv(ROOT / "logs" / "step3_lr_rf_tuning.csv", index=False)
 
-out = ROOT / "results" / "test_metrics.csv"
-new = pd.DataFrame(result_rows)
-if out.exists():  # keep other people's rows (e.g. Faris's KNN/baselines), replace only ours
-    old = pd.read_csv(out)
-    new = pd.concat([old[old["owner"] != OWNER], new], ignore_index=True)
-new.to_csv(out, index=False)
+write_metrics(result_rows)
 
 tables = pd.DataFrame(league_tables).round(1).reset_index()
 for col in [c for c in tables.columns if c.endswith("pts") or c.startswith("xPts")]:

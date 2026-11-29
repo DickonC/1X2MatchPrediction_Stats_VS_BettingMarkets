@@ -1,8 +1,7 @@
 """Final feature sets for Step 3 (modelling). Single source of truth: import these, don't retype them.
 
-Agreed 2026-11-17 (Dickon + Faris): start from the Step-2 lists in data_processed/features_step2.json
-and add EloDiff back into the combined set (Step 2's VIF pruning had removed it from AM because of its
-correlation with ProbHome). Result: 9 non-market + 3 market = 12 features in total.
+The combined set adds EloDiff back to the Step 2 list so it includes all nine
+non-market features and all three market features.
 
     from feature_sets import FEATURE_SETS, TARGET, CLASSES
 """

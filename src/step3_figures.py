@@ -1,17 +1,4 @@
-"""
-Step 3 - summary figure: test log loss for every model x feature set, against the two baselines.
-
-Answers the research question at a glance:
-  - every model sits well left of Always-Home          -> pre-kick-off info predicts results
-  - market (orange) is left of non-market (blue) per row -> market information helps
-  - combined (green) is no better than market            -> our features add nothing beyond the market
-  - nothing crosses the Bookmaker line                   -> no model beats the bookmaker
-
-Inputs   results/test_metrics.csv (Dickon's LR/RF rows + Faris's KNN/baseline rows)
-Output   figures/step3/test_log_loss.png
-Usage    python src/step3_figures.py
-Style matches figures/step3/knn_k_tuning.png (same colours + marker shape per feature set).
-"""
+"""Plot test log loss for each model and feature set against the two baselines."""
 from pathlib import Path
 
 import matplotlib
@@ -23,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 m = pd.read_csv(ROOT / "results" / "test_metrics.csv")
 
 SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
-FS_STYLE = {  # same validated slots as src/step3_knn_baselines.py; marker shape = secondary encoding
+FS_STYLE = {
     "non_market": ("#2a78d6", "o", "Non-market (9 features)"),
     "market": ("#eb6834", "^", "Market (3 features)"),
     "combined": ("#1baf7a", "s", "Combined (12 features)"),
