@@ -9,7 +9,9 @@ Run these commands from the repository root. The reproduction uses Python 3.9.6 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install numpy==2.0.2 pandas==2.3.3 scipy==1.13.1 scikit-learn==1.6.1 matplotlib==3.9.4
+python -m pip install -r requirements.txt
+
+mkdir -p logs results figures/step3
 
 python src/step3_baselines.py
 python src/step3_knn.py
@@ -28,6 +30,6 @@ The CSV has 6,840 training matches (2005/06–2022/23), 380 validation matches (
 - `results/preds_*.csv` contains each model's test probabilities in H, D, A order. The league tables in `results/` include expected points, and `betting_results.csv` contains the simulation results.
 - `logs/step3_knn_tuning.csv` contains 72 validation rows. `figures/step3/knn_k_tuning.png` shows the tuning curves, and `figures/step3/test_log_loss.png` shows the repository's test summary. Compare the selected settings and scores at the report's precision. Detailed random forest probabilities and plot rendering can vary between environments.
 
-If a model or figure fails because an input is missing, check that you are running from the group repo and that `data_processed/epl_step2.csv` is present. Run all three scoring commands before the betting and summary figure commands. For numerical differences, check the data checksum and Python package versions first.
+If a model or figure fails because an input is missing, check that you are running from the group repo and that `data_processed/epl_step2.csv` is present. The `mkdir` command above creates the output folders required when starting from a minimal submission. Run all three scoring commands before the betting and summary figure commands. For numerical differences, check the data checksum and Python package versions first. Boruta is only needed to rebuild Step 2. Its original version was not recorded and it is not pinned in the requirements file.
 
-To rebuild the inputs from raw data, initialise `data_raw` with `git submodule update --init`, install `boruta` in the environment, and run `src/step1_prepare.py` followed by `src/step2_refine.py`. See [data preparation](steps/step1_data_prep.md) and [feature selection](steps/step2_variable_refinement.md). This is a local coursework project with no deployment or database migrations.
+To rebuild the inputs from raw data, initialise `data_raw` with `git submodule update --init`, and run `python src/step1_prepare.py` followed by `python src/step2_refine.py`. Rebuilding Step 2 also requires the `logs` directory created above. See [data preparation](steps/step1_data_prep.md) and [feature selection](steps/step2_variable_refinement.md). This is a local coursework project with no deployment or database migrations.
