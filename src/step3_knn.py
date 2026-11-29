@@ -1,4 +1,4 @@
-"""Choose KNN settings on validation log loss and score on test."""
+"""Tune and score KNN. Run with `python src/step3_knn.py`."""
 
 import json
 from itertools import product

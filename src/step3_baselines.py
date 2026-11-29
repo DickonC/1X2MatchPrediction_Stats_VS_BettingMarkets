@@ -1,4 +1,4 @@
-"""Score the always-home and bookmaker baselines."""
+"""Score the baselines. Run with `python src/step3_baselines.py`."""
 
 import pandas as pd
 

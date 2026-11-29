@@ -18,7 +18,7 @@ python src/step3_betting.py
 python src/step3_figures.py
 ```
 
-Use the checked-in `data_processed/epl_step2.csv` to reproduce the report results. Its SHA-256 is `998cb95d46afe4b4b7010189ea76aac8f2b85b7a44f144ba313b997266fc4af2`. Run the scripts in sequence because they update a shared results file. The random forest grid is the slowest step. The combined command `python src/step3_knn_baselines.py` runs the first two scripts.
+Use the checked-in `data_processed/epl_step2.csv` to reproduce the report results. Its SHA-256 is `998cb95d46afe4b4b7010189ea76aac8f2b85b7a44f144ba313b997266fc4af2`. Baselines and KNN can run independently. When reproducing the full set of results, run the scripts in sequence because they update a shared results file. The random forest grid is the slowest step.
 
 The CSV has 6,840 training matches (2005/06–2022/23), 380 validation matches (2023/24), and 760 test matches (2024/25–2025/26). The scripts fit on train, select by validation log loss, and evaluate that trained model on test. The five metrics are accuracy, macro F1, log loss, multiclass Brier score, and macro one-vs-rest ROC-AUC. See [Step 3](steps/step3_modelling.md) for definitions and the full protocol.
 

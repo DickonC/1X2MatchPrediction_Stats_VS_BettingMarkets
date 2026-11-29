@@ -73,7 +73,7 @@ Each script updates its test results by `model` and `feature_set`.
 
 The fitted models save per-match test probabilities in `results/preds_<model>_<feature_set>.csv`, with match ID, season, team names, actual outcome, and probabilities in H, D, A order. These files support the betting and per-season analyses.
 
-Run `python src/step3_lr_rf.py`, `python src/step3_baselines.py`, and `python src/step3_knn.py` from the repo root. `python src/step3_knn_baselines.py` runs the last two together.
+Run `python src/step3_lr_rf.py`, `python src/step3_baselines.py`, and `python src/step3_knn.py` from the repo root.
 
 ## Logistic regression and random forest
 
