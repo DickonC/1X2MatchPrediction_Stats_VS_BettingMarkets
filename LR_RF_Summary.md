@@ -1,4 +1,4 @@
-# Dickon – Summary (LR + RF models)
+# Logistic regression and random forest results
 
 Script: `src/step3_lr_rf.py` · Full logs: `logs/step3_lr_rf_run_log.md`, `logs/step3_lr_rf_tuning.csv`
 

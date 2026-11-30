@@ -6,7 +6,7 @@
 
 **Data:** [Club-Football-Match-Data](https://github.com/xgabora/Club-Football-Match-Data) in `data_raw/` (git submodule, commit `25882a5`). Raw files are never edited.
 
-**Split (by season):** train 2005/06–2022/23 (6,840) · validation 2023/24 (380) · **test 2024/25 + 2025/26 (760)**. The test set is ready and hasn't been touched.
+**Split (by season):** train 2005/06–2022/23 (6,840) · validation 2023/24 (380) · **test 2024/25 + 2025/26 (760)**. The test matches were held out for final evaluation.
 
 **Final report due:** Thu 26 Nov 2026, 12pm (4 pages + appendix).
 
@@ -16,9 +16,9 @@
 |---|---|---|---|
 | 1 | **Data preparation & cleaning** | ✅ done | [steps/step1_data_prep.md](steps/step1_data_prep.md) |
 | 2 | **Variable refinement** (correlation → feature vs class → Boruta → VIF) | ✅ done | [steps/step2_variable_refinement.md](steps/step2_variable_refinement.md) |
-| 3 | **Modelling & evaluation**: LR, RF, KNN × 3 feature sets + 2 baselines | 🔄 in progress | [steps/step3_modelling.md](steps/step3_modelling.md) |
-| 4 | Comparison & analysis (market vs non-market, best model, drift over test seasons) | to do | – |
-| 5 | Report write-up | to do | – |
+| 3 | **Modelling & evaluation**: LR, RF, KNN × 3 feature sets + 2 baselines | Done | [steps/step3_modelling.md](steps/step3_modelling.md) |
+| 4 | Comparison & analysis (market vs non-market, best model, drift over test seasons) | Done | – |
+| 5 | Report write-up | Submitted | – |
 
 ## Step 3 at a glance
 **Feature sets** (defined in `src/feature_sets.py`):
@@ -30,21 +30,11 @@
 **Baselines:** Always-Home, Bookmaker implied probabilities.
 **Metrics:** accuracy, macro F1, log loss, multiclass Brier, multiclass ROC-AUC (OvR macro). Exact definitions are in the Step 3 file.
 
-## Who does what
-| Person | Work |
-|---|---|
-| **Dickon** | Logistic regression + Random forest on `non_market`, `market`, `combined` (6 models), all 5 metrics |
-| **Faris** | KNN on the 3 feature sets (3 models) + Always-Home baseline + Bookmaker baseline, all 5 metrics |
-| **Joseph** (+ rest of group) | UMAP visualisation, accuracy per test season (drift in home advantage) |
+## Modelling decisions
 
-Steps 1–2: done jointly. Step 4 and the report: to be split.
-
-## Open questions / decisions
-1. ~~Always-Home vs always-away~~: **Always-Home** (confirmed).
-2. ~~Always-Home probabilities~~: **decided:** the train class frequencies (H .460 / D .243 / A .297) for every match, so ROC-AUC = 0.5 by construction (see Step 3, Faris's checklist).
-3. ~~Tuning protocol~~: **decided:** fit on train, pick hyperparameters by val log loss, evaluate that model once on test. **No refit.** Faris uses the same (see Step 3).
-4. ~~EloDiff/ProbHome collinearity~~: noted in Step 3 under "Notes for the report".
-5. **UMAP visualisation + accuracy per test season (drift check):** **Joseph** (with the rest of the group).
+- Always-Home uses the training class frequencies for every match.
+- Fit on train, select by validation log loss, and evaluate the selected fitted model on test.
+- See the Step 3 notes for Elo and bookmaker probability collinearity and the commands to reproduce the results.
 
 ## Repo layout
 ```
