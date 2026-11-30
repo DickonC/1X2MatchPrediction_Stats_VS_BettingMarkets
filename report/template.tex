@@ -1,0 +1,479 @@
+\documentclass{article}
+
+% if you need to pass options to natbib, use, e.g.:
+% \PassOptionsToPackage{numbers, compress}{natbib}
+% before loading nips_2016
+%
+% to avoid loading the natbib package, add option nonatbib:
+% \usepackage[nonatbib]{nips_2016}
+
+\PassOptionsToPackage{numbers,sort&compress}{natbib}
+\usepackage[final]{nips_2016} % produce camera-ready copy
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{placeins}
+
+\title{Evaluating Bookmaker Predictive Information}
+
+% The \author macro works with any number of authors. There are two
+% commands used to separate the names and addresses of multiple
+% authors: \And and \AND.
+%
+% Using \And between authors leaves it to LaTeX to determine where to
+% break the lines. Using \AND forces a line break at that point. So,
+% if LaTeX puts 3 of 4 authors names on the first line, and the last
+% on the second line, try using \AND instead of \And before the third
+% author name.
+
+\author{
+  s2993163\\
+  %% examples of more authors
+  \And
+  s3020039\\
+ \And
+  s3031562 \\
+  \And
+  s3017196\\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This report investigates classifiers trained on market and non-market feature sets for English Premier League outcomes, utilising preprocessing and dimensionality reduction. Best model performance was achieved by market-based Logistic Regression, and worst performance by Non-market based KNN. Market-based models consistently outperformed Non-market based models, while all models failed to achieve a lower log-loss than the Bookmaker. The application of these classifiers in a betting simulation was explored and yielded no profitable strategies.
+\end{abstract}
+\section{Introduction}
+
+The English Premier League (\emph{EPL}) possesses one of the largest sports betting markets within the UK \cite{FTgamb}. This leads to the substantial availability of predictive estimates across Bookmakers and market-derived indicators of match outcome \cite{Artnzen2010}. Additionally, football’s popularity leads to extensive, well-recorded  historical match statistics. The subsequent availability of this data provides a suitable context for match prediction and evaluating betting strategies using ML methods \cite{Wunder2020}. 
+
+Hvattum and Arntzen \cite{Artnzen2010} found that Elo-derived forecasts outperformed several non-market (NM) benchmarks but underperformed bookmaker-derived predictions. Conversely, Reade et al \cite{Reade2020} found evidence that statistical scoreline forecasts contain information beyond that found in bookmaker probabilities. Joseph et al \cite{Joseph06} demonstrated the applicability of ML methods, using Bayesian networks, decision trees and K-Nearest Neighbors to predict Tottenham Hotspur matches. This contrast between Hvattum and Arntzen and Reade et al's work forms our central research question: Does the inclusion of market information provide predictive performance gains on unseen data relative to models trained on Non-Market sets? These feature sets will be identified through appropriate preprocessing and dimensionality reduction. A variety of classifiers will then be trained on these feature sets in order to assess the advantage provided by Bookmaker information. We will also inspect these models in a betting simulation against Bookmaker-derived baselines.
+
+
+\section{Data Cleaning}
+
+The Club Football dataset \cite{Gabor26} contains 238,858 match records, including both in-game and pre-kickoff indicators for team strength, form, and fouls. We organised and isolated 7980 EPL matches into chronological seasons. The  data was split into a training period (2005/06 to 2022/23), a validation period (2023/24) and a test period (2024/25 to 2025/26) and in-match features were excluded as our model will use pre-kickoff information. A seasonal split was chosen to prevent the training set from containing matches occurring after those used for evaluation and the features grouped into Market (\emph{M}) and Non-market (\emph{NM}) sets to enable subsequent model comparisons.
+
+
+\section{Exploratory Data Analysis (EDA)}
+\subsection{Preprocessing}
+To mitigate our concern over possible redundancy within the dataset, a correlation heatmap was constructed [Appendix \ref{fig:correlation}]. This uncovered relationships such as, $\rho_s(\mathrm{EloDiff, ProbHome}) \approx 0.94$, demonstrating our concern as well as indicating overlap in information signalled between Bookmakers and historical features. Features with a $\lvert \rho_s \rvert \geq 0.85$ were grouped and evaluated according to their relative mutual information. This led to 13 features being dropped.  
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\linewidth]{Figures/report/kw3_boxp.png}
+    \caption{Class-conditioned distributions of 3 pre-kickoff features across Draws, Home and Away wins}
+    \label{fig:Kruskal_Wallis Boxplots}
+\end{figure}
+
+
+To distinguish features relevant for match prediction, Kruskal-Wallis tests were conducted [Appendix \ref{fig:Krusk}]. We notice that highly relevant features provided distinct distributions, medians and larger effect sizes, ($\epsilon^2_{\mathrm{ProbHome}} = 0.185, \epsilon^2_{\mathrm{EloDiff}} = 0.165$) demonstrating a stronger associative relationship with match outcomes. Whereas features such as $\mathrm{Home\_Avg5\_YellowFor}$ [Fig. \ref{fig:Kruskal_Wallis Boxplots}] possess minor effect sizes and no substantial distinction in outcome distributions. It is interesting to note that the draw distribution was often sufficiently overlapped by Home and Away wins. This indicates possible difficulty in draw prediction by classifiers, motivating probability-based models evaluated using log-loss alongside accuracy. Each feature's mutual information was also evaluated against a 95th percentile of 20 shuffled baseline cases [Appendix \ref{fig:MI}], leading to the following criterion:    
+$$
+\text{Keep}X_j \iff \left(P_{\mathrm{KW},j} < 0.05 \right) \lor \left(\hat{I}(X_j;Y) > \hat{I}_{j, \mathrm{null}, 0.95} \right)
+$$
+Features were dropped upon failing both criteria.  
+
+\subsection{Dimensionality reduction}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth, keepaspectratio]{Figures/report/Boruta_importance_shift.png}
+    \caption{Median Boruta importance score shift before and after inclusion of bookmaker features}
+    \label{fig:Boruta_shift}
+\end{figure}
+
+Boruta was implemented to curate a feature set to assess our research question. Boruta generates shuffled feature copies and trains a random forest allowing us to ascertain feature relevance cumulatively. The real features' importance scores were compared against the maximum shuffled score from up to 200 iterations. A majority vote across 3 seeds curated 12 confirmed with 22 rejected for our NM feature set, and 13 confirmed with 26 rejected for our combined feature set. [Appendix \ref{fig:BNM}]
+    
+We can observe EloDiff possessing the highest importance score of 0.181 [Fig. \ref{fig:Boruta_shift}], amongst NM features, consistent with its Kruskal-Wallis score and effect size. Interestingly, its importance score falls by 0.0596 upon Bookmaker inclusion [Appendix \ref{fig:BCb}]. We can infer that the apparent importance of historical team-strength predictors falls with the inclusion of Bookmaker features, with ProbHome achieving the highest importance score in the combined set. To address multicollinearity risks, a VIF adjustment was subsequently carried out, iteratively dropping the lowest Boruta importance score until all features demonstrated $\text{VIF}< 10$. This reduced our final feature sets to 9 NM and 12 combined features. 
+
+\section{Match prediction}
+\subsection{Methods}
+\textbf{Feature Sets. } Each of the classifiers is trained on three feature sets: \emph{Non} Market (the 9 features from section~3.2), \emph{Market} (the 3 bookmaker features selected by the boruta algorithm) and \emph{Combined} (Non Market combined with market features yielding 12). The VIF step had removed EloDiff from the combined set so we reinstated it so that the combined is exactly the union of the other two. Comparing combined against market then isolates whether the historical features add information beyond the bookmaker. The resulting collinearity (VIF $\approx 12$) does not affect predictions, but means the individual coefficients and importance of EloDiff and ProbHome are not interpreted.
+
+\textbf{Classifiers. } \emph{Multinomial Logistic Regression} (LR) is a linear, L2- regularized model whose softmax output gives probabilities across the classes directly. A \emph{Random Forest} (RF)  \cite{breiman2001} averages 300 decision trees grown on bootstrap samples, capturing the non-linear interactions of the features. \emph{$k$-nearest neighbors} (KNN) predicts the outcome proportions from the $k$ most similar training matches, making no assumption about the form of the decision boundary. Inputs to LR and KNN are standardized using training-set statistics only and all models use scikit-learn \cite{pedregosa2011}.
+
+\textbf{Baselines. } \emph{Always-Home} predicts a home win for every match. \emph{Bookmaker} uses Bet365's own forecasts  ($1/\text{odds}$, normalised to sum to one to remove the margin).
+
+\subsection{Experiments and evaluation}
+Each hyperparameter setting (Appendix B) is fitted on the training seasons, and the setting with the lowest validation log loss is selected. The chosen model is evaluated on the test seasons, without refitting or further tuning.
+
+\textbf{Evaluation Metrics. } Log loss, $-\frac{1}{N}\sum_i \ln \hat{p}_{i,y_i}$, is the selection metric because draws overlap heavily with home and away wins (Section~3.1), making  the calibrated probabilities more informative than hard predictions. We also record accuracy, macro F1 (weighting the rare draw class equally), the multiclass Brier score \cite{brier1950} and one-vs-rest macro ROC-AUC.
+
+\textbf{Betting Simulation. } As a practical test, each model places a \pounds1 stake on every test match at the Bet365 odds, either on its most likely outcome (\emph{favorite}) or only when $\hat{p} \times \text{odds} > 1$ (\emph{value}). The return on investment (ROI) is reported.
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Test results (2024/25--2025/26, 760 matches).
+    Best value per column in bold; $\downarrow$ indicates
+    that lower is better.}
+    \label{tab:test_results}
+
+    \small
+    \setlength{\tabcolsep}{5pt}
+
+    \begin{tabular}{llccccc}
+        \toprule
+        Model & Features & Accuracy & Macro-F1 &
+        Log loss $\downarrow$ & Brier $\downarrow$ &
+        ROC-AUC \\
+        \midrule
+
+        Always-Home & -- & 0.417 & 0.196 &
+        1.084 & 0.657 & 0.500 \\
+
+        Bookmaker (Bet365) & -- & 0.516 & 0.386 &
+        \textbf{0.995} & \textbf{0.595} & 0.648 \\
+
+        \midrule
+
+        LR & non-market & 0.509 & 0.380 &
+        1.018 & 0.611 & 0.626 \\
+
+        LR & market & \textbf{0.517} & 0.387 &
+        1.000 & 0.598 & 0.646 \\
+
+        LR & combined & 0.509 & 0.381 &
+        1.005 & 0.601 & 0.642 \\
+
+        RF & non-market & 0.503 & 0.374 &
+        1.020 & 0.612 & 0.623 \\
+
+        RF & market & 0.504 & 0.376 &
+        1.007 & 0.603 & 0.646 \\
+
+        RF & combined & 0.508 & 0.381 &
+        1.004 & 0.602 & 0.647 \\
+
+        KNN & non-market & 0.484 & 0.362 &
+        1.028 & 0.617 & 0.614 \\
+
+        KNN & market & 0.504 & \textbf{0.393} &
+        1.006 & 0.602 & \textbf{0.653} \\
+
+        KNN & combined & 0.501 & 0.388 &
+        1.019 & 0.611 & 0.634 \\
+
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\FloatBarrier
+
+\subsection{Results}
+
+Highest accuracy was achieved by LR(M), 51.7\% accuracy and worst accuracy by KNN(NM), 48.4\% [Table. \ref{tab:test_results}]. The models demonstrated poor class-balanced performance, with 0 LR, 39 KNN and 1 RF draw prediction with varying accuracy [Appendix, \ref{tab:draw_results}], reflected in low Macro-F1 scores, $0.362\leq F_{1, \mathrm{Macro}} \leq 0.393$. This is consistent with the substantial overlapping class-conditional distributions observed (Section 3.1).LR(NM+M) outperformed LR(NM) on every metric except accuracy, where they tied. Overall, the best performance was achieved by M-based models in Macro-F1, ROC-AUC and Accuracy, with combined models failing to consistently outperform the M feature set, consistent with previous investigations \cite{Wunder2020}. In a \pounds1 betting simulation every strategy lost money [Appendix, Table~\ref{tab:betting}].
+
+\subsection{Discussion}
+
+KNN’s worse performance may have arisen from distance dilution, additionally Boruta may have introduced inductive biases for RF. As Vasylenko found, the selection of forecasting factors and modelling methods can influence predictive performance \cite{Vasylenko2017}, possibly explaining why RF(NM+M) possessed the strongest RF performance. However,  LR(M)’s dominant performance challenges Boruta introduced biases as a potential explanation. 
+
+Overall, market features and Bookmaker performance indicate greater probabilistic prediction performance with unseen data, with Bookmaker achieving the lowest log-loss and Brier scores. This could arise from betting odds incorporating recent information alongside indicators that are difficult to reliably quantify and record, e.g. Manager quality, Team Morale, etc.\cite{Vasylenko2017} as suggested by the efficient market hypothesis \cite{Sauer1998}\cite{Artnzen2010}. Furthermore, bettors are likely to account for numerous historical indicators into their betting decisions, potentially elucidating the significant overlap in M and NM features. However, betting odds may also incorporate their own team loyalties, and risk management, which may distort market predictors \cite{Wunder2020}. 
+
+
+\subsection{Conclusion}
+In sum, we observe market-derived predictors improve probabilistic model performance over non-market models, while the inclusion of historical features to market models does not consistently establish performance gains. The models did demonstrate reasonably accurate league table prediction [appendix \ref{tab:league_predictions}]. However, the small 760 match test set reduces the statistical reliability of log-loss improvements, 0.013 to 0.022 between NM and M feature sets. Additionally, it was found that within a \pounds1 betting simulation, all models suffered loss and performed worse than the Bookmaker baseline, consistent with Vasylenko's observations \cite{Vasylenko2017}.  Thus, we can conclude that model accuracy does not directly translate into profitable betting strategies \cite{Wunder2020}, and cannot sufficiently identify favourable bets as found by Reade \cite{Reade2020}.
+
+Directions for future research could include validating statistical significance of Market-model improvement gains through paired comparisons \cite{Artnzen2010} over a larger testing horizon \cite{Wunder2020}. 
+
+
+%
+%Important, make sure to read and check this section
+%
+
+
+\newpage
+
+
+
+\bibliography{refs.bib}
+\bibliographystyle{plain}
+
+    %%Appendix%%
+
+\clearpage
+\section*{Statement of Contribution}
+
+\begin{center}
+  \begin{tabular}{@{}lp{0.62\textwidth}l@{}}
+    \toprule
+    Student number & Contribution & Proportion (\%) \\
+    \midrule
+    s2993163 & Implemented the $k$-nearest neighbours models on all three feature sets and the Always-Home and Bookmaker baselines, including hyperparameter tuning and evaluation. Contributed to data preparation and feature selection, and wrote up the KNN and baseline results. & 30\% \\
+    s3020039 & Built the data preparation and feature selection pipeline (cleaning, correlation, Boruta, VIF). Implemented the logistic regression and random forest models, the league table predictions and the betting simulation, and produced the test-set summary figure. & 30\% \\
+    s3031562 & Helped shape the project direction during early planning, including defining the research question and goals. Wrote the report, including the introduction, data cleaning, exploratory data analysis and discussion sections. Produced the report figures and compiled the appendix. & 30\% \\
+    s3017196 & Carried out final checking of the report, results and code before submission. & 10\% \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\section*{Use of Generative AI}
+No generative AI was used to write any part of this report or the submitted code. All written text, code, analysis and figures were produced by our group members. Generative AI (ChatGPT) was used only in the permitted ways, which was during background research, to help find and summarize related literature and clarify concepts that were unclear. Sources that were used were read and cited directly. It was also used to suggest spelling and grammar corrections on text we had already written. All suggestions were critically reviewed before any changes were made.
+\clearpage
+
+\section*{Appendix}
+\appendix
+
+\setcounter{figure}{0}
+\renewcommand{\thefigure}{\thesection.\arabic{figure}}
+\section{EDA}
+
+\begin{figure}[H]
+    \centering
+    \caption{Spearman Correlation matrix of pre-kickoff features}
+    \makebox[\textwidth][c]{%
+    \includegraphics[width=1.3\textwidth, height=0.9\textheight, keepaspectratio]{Appendix/step2/01_correlation_matrix.png}}
+    \label{fig:correlation}
+\end{figure}
+
+\begin{figure}[p]
+    \centering
+    \caption{Kruskal-Wallis Box plots}
+    \includegraphics[width=\textwidth, height=1.3\textheight, keepaspectratio]{Appendix/step2/02_boxplots_by_result.png}
+    \label{fig:Krusk}
+\end{figure}
+
+\begin{figure}[p]
+    \centering
+    \caption{Mutual information and effect size}
+    \includegraphics[width=\textwidth, height=1.3\textheight, keepaspectratio]{Appendix/step2/03_relevance_ranking.png}
+    \label{fig:MI}
+\end{figure}
+
+\begin{figure}[p]
+    \centering
+    \caption{Boruta Selection Algorithm (Non-Market)}
+    \includegraphics[width=\textwidth, height=1.3\textheight, keepaspectratio]{Appendix/step2/04_boruta_A.png}
+    \label{fig:BNM}
+\end{figure}
+
+\begin{figure}
+    \centering
+    \caption{Boruta Selection Algorithm (Combined)}
+    \includegraphics[width=\textwidth, height=1.3\textheight, keepaspectratio]{Appendix/step2/05_boruta_AM.png}
+    \label{fig:BCb}
+\end{figure}
+
+
+\clearpage
+
+\begin{figure}[H]
+    \centering
+    \caption{UMAP embeddings of NM, M, and Combined Feature sets}
+    \includegraphics[width=\linewidth]{Figures/report/UMAP_feature_ses.png}
+    \label{fig:UMAP}
+\end{figure}
+
+
+\setcounter{table}{0}
+\renewcommand{\thetable}{\thesection.\arabic{table}}
+\section{Models and Hyperparameters}
+\begin{table}[H]
+\centering
+\small
+\caption{Hyperparameter grids, selected by validation log loss. Chosen values are given as Non-Market / Market / Combined.}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Model & Grid & Chosen \\
+\midrule
+LR  & $C \in \{0.001, 0.003, 0.01, \dots, 10, 100\}$ (10 values) & 100 / 100 / 100 \\
+\addlinespace
+RF  & max depth $\in \{3, 5, 7, 10, \text{none}\}$ & 10 / 3 / 5 \\
+    & min samples per leaf $\in \{1, 10, 30, 100\}$ & 30 / 1 / 1 \\
+    & features per split $\in \{\sqrt{p}, 0.5p, p\}$ & $\sqrt{p}$ / $p$ / $0.5p$ \\
+    & class weight $\in \{\text{none}, \text{balanced}\}$ & none / none / none \\
+\addlinespace
+KNN & $k \in \{5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500\}$ & 200 / 100 / 75 \\
+    & weights $\in \{\text{uniform}, \text{distance}\}$ & uniform / uniform / uniform \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\setcounter{figure}{0}
+\renewcommand{\thefigure}{\thesection.\arabic{figure}}
+\begin{figure}[H]
+    \centering
+    \caption{KNN hyperparameter tuning using validation log-loss}
+    \includegraphics[width=\linewidth]{Figures/step3/knn_k_tuning.png}
+    \label{fig:KNNtune}
+\end{figure}
+
+
+\begin{table}[H]
+    \centering
+
+    \caption{Draw-classification performance across
+    760 test fixtures.}
+
+    \label{tab:draw_results}
+
+    \small
+    \setlength{\tabcolsep}{5pt}
+
+    \begin{tabular}{llrrrr}
+        \toprule
+        Model & Features & Predicted &
+        Correct & Precision & Recall \\
+        \midrule
+
+        LR & Non-market & 0 & 0 & -- & 0.00\% \\
+        LR & Market     & 0 & 0 & -- & 0.00\% \\
+        LR & Combined   & 0 & 0 & -- & 0.00\% \\
+
+        \addlinespace[2pt]
+
+        RF & Non-market & 1 & 0 & 0.00\% & 0.00\% \\
+        RF & Market     & 0 & 0 & -- & 0.00\% \\
+        RF & Combined   & 0 & 0 & -- & 0.00\% \\
+
+        \addlinespace[2pt]
+
+        KNN & Non-market & 0  & 0 & -- & 0.00\% \\
+        KNN & Market     & 25 & 5 & 20.00\% & 2.54\% \\
+        KNN & Combined   & 14 & 4 & 28.57\% & 2.03\% \\
+
+        \bottomrule
+    \end{tabular}
+
+    \par\vspace{3pt}
+
+    \begin{minipage}{0.95\linewidth}
+        \footnotesize
+         The test set contains 197 actual
+        draws out of 760 matches (25.92\%). Precision is undefined when
+        no draws are predicted. Predictions select
+        the highest-probability class, ties are
+        resolved in H/D/A order.
+    \end{minipage}
+
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \caption{League champion predictions and mean absolute
+    points error (MAE) across test seasons.}
+    \label{tab:league_predictions}
+
+    \small
+    \setlength{\tabcolsep}{5pt}
+
+    \begin{tabular}{l ll rr}
+        \toprule
+        Predictor &
+        Champion 24/25 &
+        Champion 25/26 &
+        MAE 24/25 &
+        MAE 25/26 \\
+        \midrule
+
+        Bookmaker (Bet365) &
+        \textbf{Liverpool} &
+        \textbf{Arsenal} &
+        6.66 & \textbf{6.65} \\
+
+        \midrule
+
+        LR (NM) &
+        \textbf{Liverpool} &
+        \textbf{Arsenal} &
+        7.45 & 6.98 \\
+
+        LR (M) &
+        \textbf{Liverpool} &
+        \textbf{Arsenal} &
+        \textbf{6.63} & 6.66 \\
+
+        LR (Combined) &
+        \textbf{Liverpool} &
+        \textbf{Arsenal} &
+        6.74 & 6.83 \\
+
+        \addlinespace[2pt]
+
+        RF (NM) &
+        Man City &
+        \textbf{Arsenal} &
+        7.85 & 6.91 \\
+
+        RF (M) &
+        \textbf{Liverpool} &
+        Man City &
+        6.76 & 6.95 \\
+
+        RF (Combined) &
+        \textbf{Liverpool} &
+        \textbf{Arsenal} &
+        6.91 & 6.85 \\
+
+        \addlinespace[2pt]
+
+        KNN (NM) &
+        \textbf{Liverpool} &
+        \textbf{Arsenal} &
+        8.75 & 6.90 \\
+
+        KNN (M) &
+        \textbf{Liverpool} &
+        Man City &
+        6.77 & 7.15 \\
+
+        KNN (Combined) &
+        Man City &
+        \textbf{Arsenal} &
+        7.59 & 6.47 \\
+
+        \bottomrule
+    \end{tabular}
+
+    \par\vspace{4pt}
+
+    \begin{minipage}{0.95\linewidth}
+        \footnotesize
+         Actual champions were Liverpool
+        (2024/25) and Arsenal (2025/26). Bold champion predictions
+        are correct. Forecasts aggregate pre-kickoff
+        match probabilities. MAE is calculated across 20 clubs in each season.
+    \end{minipage}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Betting simulation on the test set (760 matches, \pounds1 flat stake, Bet365 odds). ROI = profit / amount staked. Favourite bets on every match; value bets only when $\hat{p} \times \text{odds} > 1$ (number of bets in brackets).}
+  \label{tab:betting}
+  \begin{tabular}{@{}llrr@{}}
+    \toprule
+    Model & Features & Favourite ROI & Value ROI (bets) \\
+    \midrule
+    Bookmaker (Bet365) & -- & $-7.4\%$ & -- \\
+    Always-Home & -- & $-13.5\%$ & -- \\
+    \midrule
+    LR  & Non-market & $\mathbf{-7.0\%}$ & $-9.2\%$ (654) \\
+    LR  & Market     & $\mathbf{-7.0\%}$ & $-19.1\%$ (300) \\
+    LR  & Combined   & $-8.7\%$  & $-16.3\%$ (506) \\
+    RF  & Non-market & $-9.4\%$  & $-15.8\%$ (683) \\
+    RF  & Market     & $-10.3\%$ & $-15.9\%$ (574) \\
+    RF  & Combined   & $-9.0\%$  & $-9.4\%$ (594) \\
+    KNN & Non-market & $-12.9\%$ & $-18.6\%$ (719) \\
+    KNN & Market     & $-9.2\%$  & $\mathbf{-2.1\%}$ (679) \\
+    KNN & Combined   & $-8.9\%$  & $-7.4\%$ (712) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\end{document}  
+
+
+
+%%% Local Variables:
+%%% mode: latex
+%%% TeX-master: t
+%%% End:
+ 
