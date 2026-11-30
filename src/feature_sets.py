@@ -1,9 +1,7 @@
-"""Final feature sets for Step 3 (modelling). Single source of truth: import these, don't retype them.
+"""Final feature sets for Step 3 (modelling).
 
 The combined set adds EloDiff back to the Step 2 list so it includes all nine
 non-market features and all three market features.
-
-    from feature_sets import FEATURE_SETS, TARGET, CLASSES
 """
 
 NON_MARKET = [            # = features_step2.json["A"]  (9)
@@ -35,7 +33,7 @@ FEATURE_SETS = {
 TARGET = "FTResult"
 CLASSES = ["H", "D", "A"]        # fixed class/probability-column order for every model and metric
 
-# Bookmaker baseline probabilities (Bet365, margin removed, sum to 1) - used by the baseline, NOT as model inputs
+# Bet365 probabilities used by the bookmaker baseline; some are also model inputs.
 BOOKMAKER_PROBS = ["ProbHome", "ProbDraw", "ProbAway"]
 
 assert len(NON_MARKET) == 9 and len(MARKET) == 3 and len(set(COMBINED)) == 12

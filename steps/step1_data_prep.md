@@ -26,7 +26,7 @@
 - **Why:** all per-team history (form, rolling stats, head-to-head, Elo lookup) is grouped by team name. The rename split Forest into two "teams", which caused 2024/25 to show 21 teams and broke the next three items.
 
 ### 2. Removed duplicate Elo snapshots
-- After the rename, `EloRatings.csv` contains a **frozen copy** of the old Forest name stuck at 1731.50 from 2025-06-15 onwards, alongside the real series. The same happens for MGladbach. We dropped the 60 frozen rows.
+- After mapping club names, some snapshots have duplicate club and date values. The preparation script drops the rows that already use the canonical name and retains the mapped-name rows. The dropped rows include the frozen Forest series.
 - **Why:** otherwise Forest's Elo in 2025/26 (part of our test set) would be wrong.
 
 ### 3. Defined `Season` with an **August** cutoff
@@ -34,7 +34,7 @@
 
 ### 4. Built pre-match features from each team's **history across all divisions**
 A long table with one row per team per match. Each feature uses only matches **strictly before** the current one (`shift()` before rolling).
-- **Lagged in-match stats** (your idea): mean over the team's **last 5 matches** of goals, shots, shots on target, corners, fouls, yellows, reds, each *for* and *against* → `Home_Avg5_*`, `Away_Avg5_*` (28 columns).
+- **Lagged match stats:** mean over the team's **last 5 matches** of goals, shots, shots on target, corners, fouls, yellows, reds, each *for* and *against* → `Home_Avg5_*`, `Away_Avg5_*` (28 columns).
 - **Head-to-head:** over the last 5 meetings of the two clubs (any venue), from the home team's perspective: `Home_H2H_n` (number of meetings, max 5), `Home_H2H_PPG` (points per game), `Home_H2H_GDPG` (goal difference per game). The away-team versions are exact mirrors, so they were not kept.
 - **Why all divisions:** promoted teams keep their Championship history instead of starting from nothing (the Championship has complete match stats). This is also how the provided Form columns are calculated (full history, no reset each season).
 - Window sizes are in `CONFIG` (`rolling_window`, `h2h_window`) so we can try 3/10 later.

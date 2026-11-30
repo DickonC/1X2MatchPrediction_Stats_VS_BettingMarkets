@@ -1,18 +1,6 @@
-"""
-Step 1 - Data preparation & cleaning (Premier League, pre-match features only).
+"""Prepare Premier League matches and pre-match features from the raw data.
 
-Raw files in data_raw/ are never modified. Running this script rebuilds everything
-in data_processed/ and logs/ from scratch, so every change is reproducible and
-reversible (edit CONFIG or delete a fix and re-run).
-
-Outputs
-  data_processed/epl_step1.csv        one row per EPL match, target + pre-match features + Split
-  logs/step1_cell_changes.csv         every individual value we corrected (old -> new, reason)
-  logs/step1_dropped_rows.csv         every EPL match we removed, with reason
-  logs/step1_dropped_columns.csv      every raw column we removed, with reason
-  logs/step1_run_log.md               counts/diagnostics from the run
-
-Usage:  python src/step1_prepare.py
+Run with `python src/step1_prepare.py`. Outputs are saved in `data_processed/` and `logs/`.
 """
 from pathlib import Path
 
@@ -24,7 +12,7 @@ RAW = ROOT / "data_raw" / "data"
 OUT = ROOT / "data_processed"
 LOGS = ROOT / "logs"
 
-# ----------------------------------------------------------------------------- CONFIG
+# CONFIG
 CONFIG = {
     "division": "E0",                # Premier League only (for now)
     "season_start_month": 8,         # Aug-Jul seasons (handles the COVID 2019/20 season ending in July)
@@ -89,14 +77,14 @@ def season_of(dates):
     return np.where(dates.dt.month >= m, dates.dt.year, dates.dt.year - 1)
 
 
-# ----------------------------------------------------------------------------- 1. load
+# 1. load
 matches = pd.read_csv(RAW / "Matches.csv", low_memory=False, parse_dates=["MatchDate"])
 elo = pd.read_csv(RAW / "EloRatings.csv", parse_dates=["date"])
 matches.index.name = "match_id"  # = row number in raw Matches.csv (0-based), lets us join back to raw
 elo.index.name = "elo_row_id"
 log(f"Loaded Matches {matches.shape}, EloRatings {elo.shape}")
 
-# ----------------------------------------------------------------------------- 2. team names
+# 2. team names
 for col in ["HomeTeam", "AwayTeam"]:
     stripped = matches[col].str.strip()
     n = record_changes(matches, matches.index, col, stripped, "trailing whitespace in team name", "Matches")
@@ -106,9 +94,8 @@ for col in ["HomeTeam", "AwayTeam"]:
                        "same club under two names", "Matches")
     log(f"{col}: unified {n} team-name cells")
 
-# Elo: after the Forest rename, the source kept a frozen copy of the OLD name (stuck at 1731.50
-# from 2025-06-15 onwards) alongside the real NEW-name series. Drop the frozen old-name rows
-# that clash with a new-name row on the same date, then unify the name.
+# For duplicate club/date snapshots after name mapping, drop the row already using
+# the canonical name and retain the row using the mapped name.
 elo["_canon"] = elo["club"].replace(CONFIG["team_name_map"])
 dup = elo.duplicated(["_canon", "date"], keep=False)
 ghost = dup & ~elo["club"].isin(CONFIG["team_name_map"])  # the clashing row already under the canonical name
@@ -126,10 +113,10 @@ for idx in elo.index[elo["club"] != elo["_canon"]]:
 elo = elo.assign(club=elo["_canon"]).drop(columns="_canon").sort_values("date")
 log(f"EloRatings: unified {n} club-name cells")
 
-# ----------------------------------------------------------------------------- 3. season
+# 3. season
 matches["Season"] = season_of(matches["MatchDate"])
 
-# ----------------------------------------------------------------------------- 4. long (team-match) table
+# 4. long (team-match) table
 # One row per team per match across ALL divisions, so promoted teams keep their Championship history.
 pts_home = matches["FTResult"].map({"H": 3, "D": 1, "A": 0})
 pts_away = matches["FTResult"].map({"H": 0, "D": 1, "A": 3})
@@ -193,14 +180,14 @@ H2H_MIRRORS = {"Away_H2H_n": "identical to Home_H2H_n", "Away_H2H_GDPG": "= -Hom
                "Away_H2H_PPG": "mirror of Home_H2H_PPG"}
 team_feats = team_feats.drop(columns=list(H2H_MIRRORS))
 
-# ----------------------------------------------------------------------------- 5. filter to EPL
+# 5. filter to EPL
 epl = matches[matches["Division"] == CONFIG["division"]].copy()
 log(f"\nEPL matches: {len(epl)} ({epl.Season.min()}/{epl.Season.min()+1} to {epl.Season.max()}/{epl.Season.max()+1})")
 log("EPL matches per season with != 380 games: "
     + str({f"{s}/{s+1}": int(n) for s, n in epl.groupby("Season").size().items() if n != 380}))
 epl = epl.join(team_feats)
 
-# ----------------------------------------------------------------------------- 6. fix Form using corrected names
+# 6. fix Form using corrected names
 # The provided Form columns agree with our recomputation except (a) the first weeks of 2000/01
 # (the source used pre-2000 history we don't have -> removed by burn-in below) and (b) matches
 # broken by the Forest rename. Overwrite only outside the burn-in so we touch as little as possible.
@@ -212,7 +199,7 @@ for side in ("Home", "Away"):
         log(f"Form{k}{side}: corrected {n} cells")
 epl = epl.drop(columns=[f"{s}_Form{k}" for s in ("Home", "Away") for k in (3, 5)])
 
-# ----------------------------------------------------------------------------- 7. Elo: fill gaps + Elo momentum
+# 7. Elo: fill gaps + Elo momentum
 def elo_asof(teams, dates, offset_days=0):
     """Latest Elo snapshot on/before (date - offset) for each team; mirrors how the source filled HomeElo."""
     q = pd.DataFrame({"club": teams.values, "t": (dates - pd.Timedelta(days=offset_days)).values,
@@ -231,7 +218,7 @@ for side, team_col in (("Home", "HomeTeam"), ("Away", "AwayTeam")):
     for months, days in ((1, 30), (2, 60)):
         epl[f"EloChange{months}{side}"] = epl[f"{side}Elo"] - elo_asof(epl[team_col], epl["MatchDate"], days)
 
-# ----------------------------------------------------------------------------- 8. derived pre-match features
+# 8. derived pre-match features
 epl["EloDiff"] = epl["HomeElo"] - epl["AwayElo"]
 epl["Form3Diff"] = epl["Form3Home"] - epl["Form3Away"]
 epl["Form5Diff"] = epl["Form5Home"] - epl["Form5Away"]
@@ -240,7 +227,7 @@ epl["BookmakerMargin"] = inv.sum(axis=1, min_count=3) - 1
 for c, name in (("OddHome", "ProbHome"), ("OddDraw", "ProbDraw"), ("OddAway", "ProbAway")):
     epl[name] = inv[c] / inv.sum(axis=1, min_count=3)  # margin-free implied probability
 
-# ----------------------------------------------------------------------------- 9. drop rows
+# 9. drop rows
 def drop_rows(mask, reason):
     global epl
     for idx in epl.index[mask]:
@@ -258,7 +245,7 @@ lo, hi = min(v[0] for v in CONFIG["splits"].values()), max(v[1] for v in CONFIG[
 drop_rows(~epl["Season"].between(lo, hi), f"season outside the train/val/test range ({lo}/{lo+1} to {hi}/{hi+1})")
 drop_rows(epl["FTResult"].isna(), "missing target")
 
-# ----------------------------------------------------------------------------- 10. drop columns, split, save
+# 10. drop columns, split, save
 dropped_cols = [{"column": c, "reason": r} for c, r in {**POST_MATCH_COLS, **OTHER_DROP_COLS}.items()]
 dropped_cols += [{"column": c, "reason": f"derived column not kept: {r}"} for c, r in H2H_MIRRORS.items()]
 epl = epl.drop(columns=list(POST_MATCH_COLS) + list(OTHER_DROP_COLS))
@@ -277,7 +264,7 @@ pd.DataFrame(cell_changes).to_csv(LOGS / "step1_cell_changes.csv", index=False)
 pd.DataFrame(dropped_rows).to_csv(LOGS / "step1_dropped_rows.csv", index=False)
 pd.DataFrame(dropped_cols).to_csv(LOGS / "step1_dropped_columns.csv", index=False)
 
-# ----------------------------------------------------------------------------- 11. diagnostics
+# 11. diagnostics
 log(f"\nFinal dataset: {epl.shape[0]} matches x {epl.shape[1]} columns -> data_processed/epl_step1.csv")
 log("\nRows per split / class balance:")
 tab = pd.crosstab(epl["Split"], epl["FTResult"], margins=True)

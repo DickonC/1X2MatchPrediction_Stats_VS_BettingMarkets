@@ -1,17 +1,6 @@
-"""
-Step 2 - Variable refinement: redundancy (Spearman) -> relevance (feature vs class) -> Boruta.
+"""Select and prepare features using the training split.
 
-All selection decisions use the TRAIN split only (2005/06-2022/23).
-
-Inputs   data_processed/epl_step1.csv
-Outputs  data_processed/epl_step2.csv          step-1 data + train-fitted imputations
-         data_processed/features_step2.json    final feature lists (A = non-market, AM = A + market)
-         logs/step2_imputations.csv            every imputation (column, split, cells, fill value)
-         logs/step2_feature_decisions.csv      every candidate feature -> kept/dropped + stage + reason
-         logs/step2_run_log.md                 diagnostics from the run
-         figures/step2/*.png                   correlation matrix, boxplots, relevance ranking, Boruta
-
-Usage:  python src/step2_refine.py
+Run with `python src/step2_refine.py` after Step 1.
 """
 import json
 from pathlib import Path
@@ -47,9 +36,9 @@ CONFIG = {
     "seed": 42,
 }
 
-# ----------------------------------------------------------------------------- style (dataviz reference palette)
+# Plot colours
 SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
-CLASS_COLORS = {"H": "#2a78d6", "D": "#eb6834", "A": "#1baf7a"}  # categorical slots 1-3 (validated all-pairs)
+CLASS_COLORS = {"H": "#2a78d6", "D": "#eb6834", "A": "#1baf7a"}
 CLASS_NAMES = {"H": "Home win", "D": "Draw", "A": "Away win"}
 DECISION_COLORS = {"Confirmed": "#2a78d6", "Tentative": "#eda100", "Rejected": "#b5b4ae"}
 DIVERGING = LinearSegmentedColormap.from_list("div", ["#b8312f", "#e34948", "#f0efec", "#3987e5", "#184f95"])
@@ -72,7 +61,7 @@ def decide(feature, group, stage, kept, reason):
     decisions.append({"feature": feature, "group": group, "stage": stage, "kept": kept, "reason": reason})
 
 
-# ----------------------------------------------------------------------------- feature groups
+# feature groups
 A_FEATURES = (
     ["HomeElo", "AwayElo", "EloDiff", "EloChange1Home", "EloChange2Home", "EloChange1Away", "EloChange2Away",
      "Form3Home", "Form5Home", "Form3Away", "Form5Away", "Form3Diff", "Form5Diff"]
@@ -90,7 +79,7 @@ train = df["Split"] == "train"
 log(f"Loaded {df.shape}; train rows = {train.sum()} (seasons {df.loc[train, 'Season'].min()}-{df.loc[train, 'Season'].max()})")
 log(f"Candidates: {len(A_FEATURES)} non-market (A) + {len(M_FEATURES)} market (M) = {len(GROUP)}")
 
-# ----------------------------------------------------------------------------- 2.0 imputation (fit on train only)
+# 2.0 imputation (fit on train only)
 imputations = []
 
 
@@ -103,9 +92,9 @@ def impute(col, value, reason):
 
 
 log("\n## 2.0 Imputation")
-impute("Home_H2H_GDPG", 0.0, "teams never met before: no H2H evidence -> neutral goal difference 0 (Home_H2H_n = 0 flags it)")
+impute("Home_H2H_GDPG", 0.0, "no recorded head-to-head history: neutral goal difference 0 (Home_H2H_n = 0 flags it)")
 impute("Home_H2H_PPG", round(df.loc[train, "Home_H2H_PPG"].mean(), 4),
-       "teams never met before: fill with train mean PPG (Home_H2H_n = 0 flags it)")
+       "no recorded head-to-head history: fill with train mean PPG (Home_H2H_n = 0 flags it)")
 for col in ("HandiSize", "HandiHome", "HandiAway"):
     impute(col, float(df.loc[train, col].median()), "handicap odds missing for a handful of matches: train median")
 imp = pd.DataFrame(imputations)
@@ -115,7 +104,7 @@ assert not df[list(GROUP)].isna().any().any(), "unexpected missing values remain
 X = df.loc[train, list(GROUP)]
 y = df.loc[train, "FTResult"]
 
-# ----------------------------------------------------------------------------- relevance scores (used by 2.1 tie-break and 2.2)
+# relevance scores (used by 2.1 tie-break and 2.2)
 log("\n## Relevance scores (train)")
 mi = np.mean([mutual_info_classif(X, y, random_state=s) for s in range(CONFIG["mi_seeds"])], axis=0)
 mi = pd.Series(mi, index=X.columns)
@@ -132,7 +121,7 @@ for f in X.columns:
 rel = pd.DataFrame(kw).T.assign(MI=mi, MI_null95=mi_null95)
 rel["group"] = rel.index.map(GROUP)
 
-# ----------------------------------------------------------------------------- 2.1 redundancy (Spearman)
+# 2.1 redundancy (Spearman)
 log(f"\n## 2.1 Redundancy: Spearman |rho| >= {CONFIG['corr_threshold']}, clustered within each group")
 rho = X.corr(method="spearman")
 
@@ -212,7 +201,7 @@ fig.tight_layout()
 fig.savefig(FIGS / "01_correlation_matrix.png", dpi=160)
 plt.close(fig)
 
-# ----------------------------------------------------------------------------- 2.2 relevance: feature vs class
+# 2.2 relevance: feature vs class
 log(f"\n## 2.2 Feature vs class (Kruskal-Wallis, Bonferroni alpha={CONFIG['alpha']}; MI vs shuffled-target 95th pct)")
 after_rel = []
 for f in after_corr:
@@ -288,7 +277,7 @@ fig.tight_layout()
 fig.savefig(FIGS / "03_relevance_ranking.png", dpi=160)
 plt.close(fig)
 
-# ----------------------------------------------------------------------------- 2.3 Boruta
+# 2.3 Boruta
 class RecordingBoruta(BorutaPy):
     """BorutaPy that also records the max shadow importance of each iteration (for plotting)."""
 
@@ -373,7 +362,7 @@ for f in after_rel:
         decide(f, GROUP[f], "2.3 Boruta", False,
                f"{a_txt}A+M run: {status_AM[f]} ({nconf_AM[f]}/{nseed} seeds)")
 
-# ----------------------------------------------------------------------------- 2.4 multicollinearity (VIF)
+# 2.4 multicollinearity (VIF)
 # Pairwise correlation misses linear combinations (e.g. EloDiff = HomeElo - AwayElo exactly), which make
 # linear models (logistic regression) unidentifiable. Iteratively drop the high-VIF feature that Boruta
 # found least important until all VIF < threshold.
@@ -419,7 +408,7 @@ for f in sorted(set(final_A) | set(final_AM), key=list(GROUP).index):
     decide(f, GROUP[f], "final", True, "kept in " + " and ".join(
         s for s, lst in (("A", final_A), ("AM", final_AM)) if f in lst))
 
-# ----------------------------------------------------------------------------- outputs
+# outputs
 features = {
     "A": final_A,
     "AM": final_AM,

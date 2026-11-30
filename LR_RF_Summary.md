@@ -65,7 +65,7 @@ Both test seasons, Bet365 odds (95% bootstrap CI):
 ---
 
 ## Random forest
-**300 trees in every model** *(Reference)*. More trees is better, or at least never worse. It just takes longer, so it wasn't tuned.
+**300 trees in every model.** The number of trees was fixed rather than tuned.
 
 **Tuned:**
 - **`max_depth`**: maximum depth of each tree, i.e. how many questions in a row a tree can ask.

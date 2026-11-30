@@ -1,28 +1,7 @@
-"""
-Step 3 extra - Betting simulation on the test seasons (2024/25 + 2025/26).
+"""Simulate £1 bets using the saved test predictions and match odds.
 
-Reads every results/preds_<model>_<feature_set>.csv,
-joins the pre-match odds and simulates flat £1 stakes. Probabilities are NOT re-estimated: nothing is retrained.
-
-Strategies (at most one bet per match):
-  favourite : bet the outcome the model thinks is most likely
-  value     : bet only where the model's expected value is positive, model_prob * odds > 1
-              (if several outcomes qualify, take the one with the highest expected value)
-Benchmarks:
-  bookmaker_favourite : bet the outcome with the lowest Bet365 odds
-  always_home         : bet the home team every match
-
-Odds sources:
-  b365 : Bet365 odds (main result; same bookmaker as our ProbHome/ProbDraw features)
-  max  : best odds across bookmakers (side result: what "shopping around" for prices does)
-
-Profit per bet: odds - 1 if it wins, -1 if it loses. ROI = total profit / total staked.
-95% CI for ROI: bootstrap over matches (2,000 resamples, seed 42).
-
-Outputs  results/betting_results.csv     one row per model x feature set x strategy x odds x season (+ "all")
-         logs/step3_betting_run_log.md   readable tables
-
-Usage:  python src/step3_betting.py     (run after the model scripts)
+Run `python src/step3_betting.py` after the model scripts.
+Results and bootstrap intervals are saved in `results/` and `logs/`.
 """
 import sys
 from pathlib import Path
@@ -76,7 +55,7 @@ def summarise(pick, odds, mask, rng):
     return out
 
 
-# ----------------------------------------------------------------------------- collect "bettors"
+# collect "bettors"
 bettors = []  # (model, feature_set, strategy, odds_source, pick array)
 for f in sorted((ROOT / "results").glob("preds_*.csv")):
     model, fs = f.stem[len("preds_"):].split("_", 1)
@@ -92,7 +71,7 @@ for src, cols in ODDS.items():
     bettors.append(("Benchmark", "-", "bookmaker_favourite", src, test[ODDS["b365"]].to_numpy().argmin(1)))
     bettors.append(("Benchmark", "-", "always_home", src, np.zeros(len(test), dtype=int)))
 
-# ----------------------------------------------------------------------------- simulate
+# simulate
 rows = []
 for model, fs, strategy, src, pick in bettors:
     odds = test[ODDS[src]].to_numpy()
@@ -108,7 +87,7 @@ num = ["win_rate", "avg_odds", "profit", "roi", "roi_ci_low", "roi_ci_high"]
 res[num] = res[num].round(4)
 res.to_csv(ROOT / "results" / "betting_results.csv", index=False)
 
-# ----------------------------------------------------------------------------- readable log
+# readable log
 lines = ["# Step 3 - Betting simulation (flat £1 stakes, test seasons)\n",
          f"Matches: {len(test)}. Mean Bet365 margin on test: {test['BookmakerMargin'].mean():.3f}.",
          "ROI = profit / staked. CI = 95% bootstrap over matches. Draw bets in bets_D.\n"]
