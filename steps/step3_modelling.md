@@ -73,11 +73,11 @@ Each script updates its test results by `model` and `feature_set`.
 
 The fitted models save per-match test probabilities in `results/preds_<model>_<feature_set>.csv`, with match ID, season, team names, actual outcome, and probabilities in H, D, A order. These files support the betting and per-season analyses.
 
-Run `python src/step3_lr_rf.py`, `python src/step3_baselines.py`, and `python src/step3_knn.py` from the repo root.
+Run `python src/step3_lr.py`, `python src/step3_rf.py`, `python src/step3_baselines.py`, and `python src/step3_knn.py` from the repo root.
 
 ## Logistic regression and random forest
 
-The LR/RF script writes six test rows and prediction files. It also saves the validation scores, chosen settings, and test diagnostics in `logs/step3_lr_rf_tuning.csv` and `logs/step3_lr_rf_run_log.md`.
+The LR and RF scripts each write three test rows and prediction files. Each saves its own validation scores, run log, and league table with an `lr` or `rf` suffix.
 
 ## KNN and baselines
 - [x] KNN-N · KNN-M · KNN-C: `StandardScaler` + `KNeighborsClassifier` in a pipeline (scaler fitted on train only), fit on train → pick settings on val → test metrics

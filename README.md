@@ -15,7 +15,8 @@ mkdir -p logs results figures/step3
 
 python src/step3_baselines.py
 python src/step3_knn.py
-python src/step3_lr_rf.py
+python src/step3_lr.py
+python src/step3_rf.py
 python src/step3_betting.py
 python src/step3_figures.py
 ```

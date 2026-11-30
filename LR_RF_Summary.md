@@ -1,6 +1,6 @@
 # Logistic regression and random forest results
 
-Script: `src/step3_lr_rf.py` · Full logs: `logs/step3_lr_rf_run_log.md`, `logs/step3_lr_rf_tuning.csv`
+Script: `src/step3_lr.py` and `src/step3_rf.py` · Full logs: `logs/step3_lr_run_log.md`, `logs/step3_rf_run_log.md` and their tuning CSVs
 
 ---
 
@@ -18,7 +18,7 @@ Test seasons 2024/25 + 2025/26 (760 matches):
 | RF | market | 0.504 | 0.376 | 1.007 | 0.603 | 0.646 |
 | RF | combined | 0.508 | 0.381 | 1.004 | 0.602 | 0.647 |
 
-**Predicted league champions** are also recorded in `results/test_metrics.csv` (columns `champion_2024_25`, `champion_2025_26`). Full predicted tables are in `results/league_tables_lr_rf.csv`.
+**Predicted league champions** are also recorded in `results/test_metrics.csv` (columns `champion_2024_25`, `champion_2025_26`). The scripts write separate `results/league_tables_lr.csv` and `results/league_tables_rf.csv` tables.
 - **Method:** each team's expected points for a match = 3 × P(win) + 1 × P(draw). Summed over the season, the team with the most expected points is the predicted champion.
 - **Caveat:** this isn't a pre-season prediction. Each match is predicted with information available just before kick-off (Elo, form and odds update during the season).
 
